@@ -17,12 +17,15 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-        locationManager.allowsBackgroundLocationUpdates = true
         locationManager.pausesLocationUpdatesAutomatically = false
     }
 
     func start(port: UInt16 = 8766) {
         locationManager.requestAlwaysAuthorization()
+        if let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String],
+           modes.contains("location") {
+            locationManager.allowsBackgroundLocationUpdates = true
+        }
         locationManager.startUpdatingLocation()
 
         do {
