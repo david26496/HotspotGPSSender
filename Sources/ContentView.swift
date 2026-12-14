@@ -13,6 +13,10 @@ struct ContentView: View {
                     .foregroundStyle(server.isRunning ? .green : .secondary)
                     .font(.headline)
 
+                Text(server.locationStatus)
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+
                 Text(String(format: "Lat: %.6f\nLon: %.6f", server.latestLat, server.latestLon))
                     .font(.system(.body, design: .monospaced))
                     .multilineTextAlignment(.center)

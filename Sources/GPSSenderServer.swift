@@ -12,21 +12,34 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
     @Published var accuracy: Double = -1
     @Published var isRunning = false
     @Published var statusMessage = "尚未啟動"
+    @Published var locationStatus = "等待定位權限檢查"
 
     override init() {
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        locationManager.distanceFilter = kCLDistanceFilterNone
         locationManager.pausesLocationUpdatesAutomatically = false
+        updateAuthLabel(locationManager.authorizationStatus)
     }
 
     func start(port: UInt16 = 8766) {
-        locationManager.requestAlwaysAuthorization()
-        if let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String],
-           modes.contains("location") {
-            locationManager.allowsBackgroundLocationUpdates = true
+        let status = locationManager.authorizationStatus
+        updateAuthLabel(status)
+
+        switch status {
+        case .notDetermined:
+            locationManager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse:
+            enableBackgroundAndStart()
+            locationManager.requestAlwaysAuthorization()
+        case .authorizedAlways:
+            enableBackgroundAndStart()
+        case .denied, .restricted:
+            locationStatus = "定位權限被拒，請到系統設定開啟"
+        @unknown default:
+            locationManager.requestWhenInUseAuthorization()
         }
-        locationManager.startUpdatingLocation()
 
         do {
             let params = NWParameters.tcp
@@ -71,12 +84,51 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         }
     }
 
+    private func enableBackgroundAndStart() {
+        if let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String],
+           modes.contains("location") {
+            locationManager.allowsBackgroundLocationUpdates = true
+        }
+        locationManager.startUpdatingLocation()
+        locationManager.requestLocation()
+    }
+
+    private func updateAuthLabel(_ status: CLAuthorizationStatus) {
+        let text: String
+        switch status {
+        case .notDetermined: text = "權限：尚未詢問"
+        case .restricted: text = "權限：受限制"
+        case .denied: text = "權限：已拒絕（請至設定開啟）"
+        case .authorizedWhenInUse: text = "權限：使用期間允許"
+        case .authorizedAlways: text = "權限：永遠允許"
+        @unknown default: text = "權限：未知狀態"
+        }
+        DispatchQueue.main.async {
+            self.locationStatus = text
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        updateAuthLabel(status)
+        if isRunning && (status == .authorizedWhenInUse || status == .authorizedAlways) {
+            enableBackgroundAndStart()
+        }
+    }
+
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last, loc.horizontalAccuracy >= 0 else { return }
         DispatchQueue.main.async {
             self.latestLat = loc.coordinate.latitude
             self.latestLon = loc.coordinate.longitude
             self.accuracy = loc.horizontalAccuracy
+            self.locationStatus = "已取得定位"
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        DispatchQueue.main.async {
+            self.locationStatus = "定位錯誤：\(error.localizedDescription)"
         }
     }
 
