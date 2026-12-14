@@ -31,6 +31,14 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
 
+      - name: Verify Info.plist Privacy Keys
+        run: |
+          INFO="build/Build/Products/Release-iphoneos/HotspotGPSSender.app/Info.plist"
+          plutil -p "$INFO"
+          plutil -convert xml1 -o - "$INFO" | grep -q "NSLocationWhenInUseUsageDescription"
+          plutil -convert xml1 -o - "$INFO" | grep -q "UIBackgroundModes"
+          plutil -convert xml1 -o - "$INFO" | grep -q "UILaunchScreen"
+
       - name: Package IPA
         run: |
           mkdir -p Payload

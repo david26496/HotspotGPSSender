@@ -11,13 +11,13 @@ targets:
       - path: Sources
         excludes:
           - Info.plist
-    info:
-      path: Sources/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Sources/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: com.local.hotspotgps.sender
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGNING_ALLOWED: NO
+        TARGETED_DEVICE_FAMILY: "1"

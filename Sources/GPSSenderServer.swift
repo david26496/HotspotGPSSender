@@ -6,6 +6,14 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
     private let locationManager = CLLocationManager()
     private var listener: NWListener?
     private let queue = DispatchQueue(label: "gps.sender.server")
+    private var wantsRunning = false
+
+    private var cachedLat: Double = 0
+    private var cachedLon: Double = 0
+    private var cachedAccuracy: Double = -1
+    private var cachedSpeed: Double = -1
+    private var cachedCourse: Double = -1
+    private var cachedTimestamp: Double = 0
 
     @Published var latestLat: Double = 0
     @Published var latestLon: Double = 0
@@ -24,11 +32,12 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
     }
 
     func start(port: UInt16 = 8766) {
+        wantsRunning = true
         let status = locationManager.authorizationStatus
-        updateAuthLabel(status)
 
         switch status {
         case .notDetermined:
+            setLocationStatus("正在請求定位權限…")
             locationManager.requestWhenInUseAuthorization()
         case .authorizedWhenInUse:
             enableBackgroundAndStart()
@@ -36,11 +45,13 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         case .authorizedAlways:
             enableBackgroundAndStart()
         case .denied, .restricted:
-            locationStatus = "定位權限被拒，請到系統設定開啟"
+            setLocationStatus("定位權限被拒，請到系統設定開啟")
         @unknown default:
+            setLocationStatus("正在請求定位權限…")
             locationManager.requestWhenInUseAuthorization()
         }
 
+        listener?.cancel()
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
@@ -75,6 +86,7 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
     }
 
     func stop() {
+        wantsRunning = false
         locationManager.stopUpdatingLocation()
         listener?.cancel()
         listener = nil
@@ -88,9 +100,22 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         if let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String],
            modes.contains("location") {
             locationManager.allowsBackgroundLocationUpdates = true
+            locationManager.showsBackgroundLocationIndicator = true
         }
         locationManager.startUpdatingLocation()
-        locationManager.requestLocation()
+        DispatchQueue.main.async {
+            self.locationStatus = "定位已啟動，等待訊號…"
+        }
+    }
+
+    private func setLocationStatus(_ text: String) {
+        if Thread.isMainThread {
+            self.locationStatus = text
+        } else {
+            DispatchQueue.main.async {
+                self.locationStatus = text
+            }
+        }
     }
 
     private func updateAuthLabel(_ status: CLAuthorizationStatus) {
@@ -103,25 +128,39 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         case .authorizedAlways: text = "權限：永遠允許"
         @unknown default: text = "權限：未知狀態"
         }
-        DispatchQueue.main.async {
-            self.locationStatus = text
-        }
+        setLocationStatus(text)
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         updateAuthLabel(status)
-        if isRunning && (status == .authorizedWhenInUse || status == .authorizedAlways) {
+        if wantsRunning && (status == .authorizedWhenInUse || status == .authorizedAlways) {
             enableBackgroundAndStart()
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last, loc.horizontalAccuracy >= 0 else { return }
+        let lat = loc.coordinate.latitude
+        let lon = loc.coordinate.longitude
+        let acc = loc.horizontalAccuracy
+        let spd = loc.speed
+        let crs = loc.course
+        let ts = loc.timestamp.timeIntervalSince1970
+
+        queue.async {
+            self.cachedLat = lat
+            self.cachedLon = lon
+            self.cachedAccuracy = acc
+            self.cachedSpeed = spd
+            self.cachedCourse = crs
+            self.cachedTimestamp = ts
+        }
+
         DispatchQueue.main.async {
-            self.latestLat = loc.coordinate.latitude
-            self.latestLon = loc.coordinate.longitude
-            self.accuracy = loc.horizontalAccuracy
+            self.latestLat = lat
+            self.latestLon = lon
+            self.accuracy = acc
             self.locationStatus = "已取得定位"
         }
     }
@@ -137,10 +176,13 @@ final class GPSSenderServer: NSObject, CLLocationManagerDelegate, ObservableObje
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, _, _ in
             guard let self else { return }
             let json = String(
-                format: "{\"lat\":%.7f,\"lon\":%.7f,\"accuracy\":%.1f}",
-                self.latestLat,
-                self.latestLon,
-                self.accuracy
+                format: "{\"lat\":%.7f,\"lon\":%.7f,\"accuracy\":%.1f,\"speed\":%.2f,\"course\":%.1f,\"timestamp\":%.0f}",
+                self.cachedLat,
+                self.cachedLon,
+                self.cachedAccuracy,
+                self.cachedSpeed,
+                self.cachedCourse,
+                self.cachedTimestamp
             )
             let response = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(json.utf8.count)\r\nConnection: close\r\n\r\n\(json)"
             connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
