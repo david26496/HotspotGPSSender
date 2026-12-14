@@ -1,0 +1,21 @@
+name: HotspotGPSSender
+options:
+  bundleIdPrefix: com.local.hotspotgps
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  HotspotGPSSender:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Sources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.local.hotspotgps.sender
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGNING_ALLOWED: NO
