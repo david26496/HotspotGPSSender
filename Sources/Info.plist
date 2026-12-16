@@ -25,7 +25,11 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>需要讀取 GPS 定位並透過個人熱點傳送給 iPad 導航。</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>需要在個人熱點區域網路開啟本機 HTTP 服務讓 iPad 讀取定位。</string>
+	<string>需要在個人熱點區域網路廣播與傳送加密 GPS 定位給已配對的 iPad。</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_tlocation._tcp</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
